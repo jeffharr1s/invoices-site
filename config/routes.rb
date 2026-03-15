@@ -1,13 +1,26 @@
 InvoicesSite::Application.routes.draw do
+
   devise_for :users
   # The priority is based upon order of creation: first created -> highest priority.
   # See how all your routes lay out with "rake routes".
 
   # You can have the root of your site routed with "root"
   root 'static_pages#home'
-  
+
   authenticated :user do
     root 'users#show', as: :authenticated_root
+
+    resources :contacts
+
+    resources :contact_types
+
+    resources :client_types
+
+    resources :clients
+
+    resources :tasks
+
+    resources :work_logs, :except => [:index, :new, :create]
   end
 
   # Example of regular route:
@@ -44,7 +57,7 @@ InvoicesSite::Application.routes.draw do
   #       get 'recent', on: :collection
   #     end
   #   end
-  
+
   # Example resource route with concerns:
   #   concern :toggleable do
   #     post 'toggle'

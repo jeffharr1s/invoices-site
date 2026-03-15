@@ -1,0 +1,18 @@
+= provide :title, "Listing Clients"
+
+%table
+	%thead
+		%tr
+			%th Name
+			%th Type
+			%th{colspan: 3} Actions
+	- @clients.each do |client|
+		- @current_class = client
+		%tr
+			%td= client.name
+			%td= client.client_type
+			= render 'common/index_links'
+
+%br
+
+= link_to 'New Client', new_client_path

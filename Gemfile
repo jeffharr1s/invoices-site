@@ -45,14 +45,15 @@ end
 # gem 'debugger', group: [:development, :test]
 
 gem 'devise'
-gem 'devise_invitable', github: 'scambra/devise_invitable', branch: 'rails4'
 gem 'figaro'
 gem 'haml-rails'
 gem 'pg'
 gem 'simple_form', '~> 3.0.0.rc'
+gem 'nested_form'
 gem 'unicorn'
 gem 'compass-rails'
 gem 'zurb-foundation'
+gem 'time_diff'
 
 group :development do
   gem 'better_errors'
@@ -76,5 +77,5 @@ group :test do
   gem 'capybara'
   gem 'database_cleaner'
   gem 'email_spec'
-  gem 'machinist'
+  gem 'factory_girl_rails'
 end

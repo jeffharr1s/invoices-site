@@ -1,0 +1,190 @@
+// Prisma schema for the modernized invoices app.
+// Ported from the legacy Rails 4 schema (see legacy/db/schema.rb) with
+// deliberate modernizations:
+//   * status/complexity magic integers -> typed enums (+ weight map in TS)
+//   * work_log's 4 date/time columns    -> startAt / endAt DateTime
+//   * phone integer(bigint)             -> String (preserves +, leading zeros)
+//   * NEW: Invoice / InvoiceLine
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Auth (Credentials provider, JWT sessions — no adapter tables needed)
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tasks Task[]
+}
+
+// ---------------------------------------------------------------------------
+// Clients & contacts
+// ---------------------------------------------------------------------------
+
+model ClientType {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clients Client[]
+}
+
+model Client {
+  id           Int      @id @default(autoincrement())
+  name         String
+  clientTypeId Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  clientType ClientType? @relation(fields: [clientTypeId], references: [id])
+  contacts   Contact[]
+  tasks      Task[]
+  invoices   Invoice[]
+
+  @@index([clientTypeId])
+}
+
+model ContactType {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  contacts Contact[]
+}
+
+model Contact {
+  id            Int      @id @default(autoincrement())
+  name          String
+  title         String?
+  email         String?
+  phone         String? // was integer(bigint) in Rails — now text
+  skype         String?
+  im            String?
+  contactTypeId Int?
+  clientId      Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  contactType ContactType? @relation(fields: [contactTypeId], references: [id])
+  client      Client?      @relation(fields: [clientId], references: [id])
+
+  @@index([clientId])
+  @@index([contactTypeId])
+}
+
+// ---------------------------------------------------------------------------
+// Tasks & work logs
+// ---------------------------------------------------------------------------
+
+enum TaskStatus {
+  NOT_STARTED // legacy 5
+  IN_PROGRESS // legacy 3
+  FINISHED // legacy 0
+}
+
+enum TaskComplexity {
+  NOT_ESTIMATED // legacy 0
+  EASY // legacy 1
+  MEDIUM // legacy 3
+  HARD // legacy 5
+}
+
+model Task {
+  id          Int            @id @default(autoincrement())
+  name        String
+  description String?
+  notes       String?
+  status      TaskStatus     @default(NOT_STARTED)
+  complexity  TaskComplexity @default(NOT_ESTIMATED)
+  priority    Int? // cached score from PriorityCalculator
+  dueDate     DateTime?      @db.Date
+  rate        Decimal?       @db.Decimal(10, 2) // hourly billing rate
+  userId      String?
+  clientId    Int?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  user     User?     @relation(fields: [userId], references: [id])
+  client   Client?   @relation(fields: [clientId], references: [id])
+  workLogs WorkLog[]
+
+  @@index([userId])
+  @@index([clientId])
+}
+
+model WorkLog {
+  id        Int      @id @default(autoincrement())
+  taskId    Int
+  startAt   DateTime
+  endAt     DateTime
+  hours     Decimal  @db.Decimal(6, 2) // computed via hoursCalculator
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  // Set once this work log has been billed onto an invoice line.
+  invoiceLineId Int?
+  invoiceLine   InvoiceLine? @relation(fields: [invoiceLineId], references: [id])
+
+  @@index([taskId])
+  @@index([invoiceLineId])
+}
+
+// ---------------------------------------------------------------------------
+// Invoices (NEW — not present in the legacy app)
+// ---------------------------------------------------------------------------
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+}
+
+model Invoice {
+  id        Int           @id @default(autoincrement())
+  number    String        @unique // human-facing invoice number, e.g. INV-2026-0001
+  clientId  Int
+  status    InvoiceStatus @default(DRAFT)
+  issueDate DateTime      @default(now()) @db.Date
+  dueDate   DateTime?     @db.Date
+  notes     String?
+  subtotal  Decimal       @default(0) @db.Decimal(12, 2)
+  total     Decimal       @default(0) @db.Decimal(12, 2)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  client Client        @relation(fields: [clientId], references: [id])
+  lines  InvoiceLine[]
+
+  @@index([clientId])
+}
+
+model InvoiceLine {
+  id          Int     @id @default(autoincrement())
+  invoiceId   Int
+  description String
+  quantity    Decimal @db.Decimal(8, 2) // hours
+  unitRate    Decimal @db.Decimal(10, 2) // rate at time of billing
+  amount      Decimal @db.Decimal(12, 2) // quantity * unitRate
+
+  invoice  Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  workLogs WorkLog[] // the work logs rolled into this line
+
+  @@index([invoiceId])
+}

@@ -5,8 +5,10 @@ import { logout } from '@/lib/actions/auth'
 const NAV = [
   { href: '/', label: 'Dashboard' },
   { href: '/clients', label: 'Clients' },
+  { href: '/contacts', label: 'Contacts' },
   { href: '/tasks', label: 'Tasks' },
   { href: '/invoices', label: 'Invoices' },
+  { href: '/settings', label: 'Settings' },
 ]
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

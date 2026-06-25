@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { setInvoiceStatus } from '@/lib/actions/invoices'
-import { Button, Card, PageHeader, Badge } from '@/components/ui'
+import { Button, Card, PageHeader, Badge, LinkButton } from '@/components/ui'
 import { money, date, hours as fmtHours, INVOICE_STATUS_LABELS } from '@/lib/format'
 import type { InvoiceStatus } from '@prisma/client'
 
@@ -20,7 +20,14 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
     <div className="space-y-6">
       <PageHeader
         title={invoice.number}
-        action={<Badge>{INVOICE_STATUS_LABELS[invoice.status]}</Badge>}
+        action={
+          <div className="flex items-center gap-3">
+            <Badge>{INVOICE_STATUS_LABELS[invoice.status]}</Badge>
+            <LinkButton href={`/invoices/${invoice.id}/print`} variant="secondary">
+              View / Print
+            </LinkButton>
+          </div>
+        }
       />
 
       <Card>

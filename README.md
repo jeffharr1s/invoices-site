@@ -1,117 +1,76 @@
-Moneyvate Invoices
-=============
+# Invoices
 
-[![Code Climate](https://codeclimate.com/github/Moneyvate/invoices-site.png)](https://codeclimate.com/github/Moneyvate/invoices-site)
+Client, task, time-tracking and invoicing app. Modernized from a Rails 4 (2013)
+codebase to a TypeScript stack. The original app is archived in [`legacy/`](legacy/)
+for reference.
 
-## Requirements
+## Stack
 
-* Ruby 2.0
-* Rails 4
-* PostgreSQL
+- **Next.js 16** (App Router, Server Components + Server Actions) + **React 19** + **TypeScript**
+- **PostgreSQL** via **Prisma 7** (pg driver adapter)
+- **Auth.js v5** (credentials + JWT sessions)
+- **Tailwind CSS v4**
+- **Vitest** for the domain logic
+- Postgres runs in **Docker**
 
-## Configuration
+## Prerequisites
 
-### Environment Variables
+- Node 20+
+- Docker Desktop (for local Postgres)
 
-Create `/config/application.yml` and drop the following into it:
+## Setup
 
-```
-# Add application configuration variables here, as shown below.
-#
-# PUSHER_APP_ID: "2954"
-# PUSHER_KEY: 7381a978f7dd7f9a1117
-# PUSHER_SECRET: abdc3b896a0ffb85d373
-# STRIPE_API_KEY: EdAvEPVEC3LuaTg5Q3z6WbDVqZlcBQ8Z
-# STRIPE_PUBLIC_KEY: pk_BRgD57O8fHja9HxduJUszhef6jCyS
+```bash
+# 1. Install deps
+npm install
 
-# Mail settings
-MAIL_DOMAIN: ''
-DEV_MAIL_DOMAIN: 'localhost:3000'
-DEFAULT_MAIL_FROM: '' # Address that will appear in the From header
+# 2. Configure env
+cp .env.example .env
+npx auth secret          # writes AUTH_SECRET into .env
 
-# Development database credentials
-APP_DATABASE: ''
-DEV_DATABASE: ''
-DEV_USER: ''
-DEV_PASSWORD: ''
+# 3. Start Postgres
+docker compose up -d
 
-# Production database credentials
-PRODUCTION_DATABASE: ''
-PRODUCTION_USER: ''
-PRODUCTION_PASSWORD: ''
-PRODUCTION_DATABASE: ''
-PRODUCTION_HOST: ''
+# 4. Create the schema and seed an admin user + lookup types
+npm run db:migrate
+npm run db:seed          # admin@example.com / moneyvate  (change this!)
 
-# Secure secret token
-SECRET_TOKEN: '' # Generate a new token with 'rake secret'
-
-# Gmail SMTP settings
-DEV_GMAIL_SMTP_USER: ''
-DEV_GMAIL_SMTP_PASSWORD: ''
-PRODUCTION_GMAIL_SMTP_USER: ''
-PRODUCTION_GMAIL_SMPT_PASSWORD: ''
-MAILER_DEFAULT_URL: '' # Default URL for the mailer to use in production
+# 5. Run
+npm run dev              # http://localhost:3000
 ```
 
-### Using Pry as Your Console
+## Scripts
 
-It's pretty simple.  Just add a new initializer called `pry.rb` and paste in the following code:
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` / `npm start` | Production build / serve |
+| `npm test` | Run domain unit tests (Vitest) |
+| `npm run db:migrate` | Apply Prisma migrations |
+| `npm run db:seed` | Seed admin user + client/contact types |
+| `npm run db:studio` | Prisma Studio (DB browser) |
 
-```
-silence_warnings do
-  begin
-    require 'pry'
-    IRB = Pry
-  rescue LoadError
-  end
-end
-```
+## Architecture notes
 
-## Database Creation
+- **Domain logic** lives in `src/lib/domain/` as pure, unit-tested functions:
+  - `priority.ts` — task priority scoring (ported from `PriorityCalculator`)
+  - `hours.ts` — quarter-hour rounding of work logs (ported from `HoursCalculator`)
+  - `invoice.ts` — invoice line roll-up (one line per task)
+- **Server orchestration** (DB transactions) lives in `src/lib/` (e.g. `invoices.ts`)
+  and `src/lib/actions/` (Server Actions for forms).
+- **Auth** uses an edge-safe split: `src/auth.config.ts` (no DB, used by
+  `src/proxy.ts`) and `src/auth.ts` (Credentials provider with Prisma).
 
-Simply run `rake db:create:all` after you have done the configuration step above.
+## Modeling changes from the legacy schema
 
-## Database Initialization
+- `status` / `complexity` magic integers → typed Prisma enums (with a weight map
+  in `priority.ts` preserving the original scoring).
+- Work-log `start_date`/`start_time`/`end_date`/`end_time` → `startAt` / `endAt`.
+- `contacts.phone` `bigint` → `text` (preserves `+`, leading zeros).
+- **New:** `Invoice` / `InvoiceLine` (the legacy app had no invoicing).
 
-After creating the database, simply run `rake db:schema:load` and the database will be initialized.
+## Not yet built (future passes)
 
-## Running the Test Suite
-
-Coming soon
-
-## Deploying
-
-### On Localhost With Vagrant
-
-```
-vagrant@precise64:/vagrant$ vagrant up
-vagrant@precise64:/vagrant$ cd /vagrant
-vagrant@precise64:/vagrant$ ./bin/vagrant-configure-dev
-```
-
-Enter your first name, last name and the email address you used when you signed up for Github (needed to properly configure Git on your Vagrant instance) when prompted.
-
-Answer the next set of questions as follows:
-
-```
-Shall the new role be a superuser? (y/n) n
-Shall the new role be allowed to create databases? (y/n) y
-Shall the new role be allowed to create more new roles? (y/n) n
-```
-
-Run Bundler, then configure the Postgresql to work properly with Rails by running:
-
-```
-vagrant@precise64:/vagrant$ sudo su postgres
-postgres@precise64:/vagrant$ psql template1
-psql (9.1.9)
-Type "help" for help.
-
-template1=# \i lib/assets/setup.sql
-template1=# \q
-postgres@precise64:/vagrant$ exit
-```
-
-Now that postgresql is fixed to work with Rails, you may now run `rake db:create:all`, followed by `rake db:schema:load`.  Once that's done, go ahead and run `rake db:seed` to seed the database with your first admin user.
-
-Congratulations!  You now have a perfectly running Vagrant instance for Moneyvate Invoices!  You'll only have to *bin/vagrant-configure-dev* once.  To view the site, simply go to **http://localhost:8080** on your host machine.
+- Contacts and client/contact-type admin screens (data layer is ready)
+- Invoice PDF/export, tax/discounts
+- Background jobs (TS-first), Tauri desktop packaging
